@@ -1,0 +1,7 @@
+
+# Git
+.gitmodules
+
+# Sources
+/figma-plugin
+/plugin-samples

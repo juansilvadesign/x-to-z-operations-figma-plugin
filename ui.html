@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X to Z Operations</title>
+    <style>
+      :root {
+        --bg: #f7f7f5;
+        --panel: #ffffff;
+        --text: #171717;
+        --muted: #666b73;
+        --line: #d9d9d3;
+        --accent: #0f766e;
+        --accent-hover: #115e59;
+        --danger-bg: #fff1f2;
+        --danger-text: #be123c;
+        --code-bg: #111827;
+        --code-text: #f9fafb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      .app {
+        display: flex;
+        min-height: 100vh;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+      }
+
+      header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--panel);
+        padding: 12px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 650;
+        text-transform: uppercase;
+      }
+
+      input {
+        width: 100%;
+        height: 36px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--text);
+        font: inherit;
+        font-size: 14px;
+        padding: 0 10px;
+        outline: none;
+      }
+
+      input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+      }
+
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+      }
+
+      button {
+        height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--text);
+        cursor: pointer;
+        font: inherit;
+        font-weight: 650;
+      }
+
+      button:hover {
+        border-color: #b8bbb5;
+        background: #fafafa;
+      }
+
+      button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+      }
+
+      button.primary:hover {
+        border-color: var(--accent-hover);
+        background: var(--accent-hover);
+      }
+
+      .output {
+        min-height: 236px;
+        overflow: auto;
+        white-space: pre-wrap;
+        border-radius: 8px;
+        background: var(--code-bg);
+        color: var(--code-text);
+        font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        padding: 12px;
+      }
+
+      .error {
+        display: none;
+        border-radius: 6px;
+        background: var(--danger-bg);
+        color: var(--danger-text);
+        font-weight: 650;
+        padding: 9px 10px;
+      }
+
+      .error.visible {
+        display: block;
+      }
+
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <div>
+          <h1>X to Z Operations</h1>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="grid">
+          <label>
+            X
+            <input id="x-value" value="24" inputmode="decimal" />
+          </label>
+          <label>
+            Z
+            <input id="z-value" value="540" inputmode="decimal" />
+          </label>
+        </div>
+      </section>
+
+      <div id="error" class="error"></div>
+
+      <section class="output" id="output" aria-live="polite"></section>
+
+      <section class="actions">
+        <button id="copy" type="button">Copy</button>
+        <button id="insert" class="primary" type="button">Insert</button>
+        <button id="close" type="button">Close</button>
+      </section>
+    </main>
+
+    <script>
+      const xInput = document.getElementById("x-value");
+      const zInput = document.getElementById("z-value");
+      const output = document.getElementById("output");
+      const error = document.getElementById("error");
+      const copyButton = document.getElementById("copy");
+      const insertButton = document.getElementById("insert");
+      const closeButton = document.getElementById("close");
+
+      let currentOutput = "";
+
+      function absBigInt(value) {
+        return value < 0n ? -value : value;
+      }
+
+      function gcd(a, b) {
+        a = absBigInt(a);
+        b = absBigInt(b);
+        while (b !== 0n) {
+          const next = a % b;
+          a = b;
+          b = next;
+        }
+        return a;
+      }
+
+      function normalizeFraction(n, d) {
+        if (d === 0n) {
+          throw new Error("Division by zero is not allowed.");
+        }
+        if (d < 0n) {
+          n = -n;
+          d = -d;
+        }
+        const g = gcd(n, d);
+        return { n: n / g, d: d / g };
+      }
+
+      function parseDecimal(value) {
+        const normalized = value.trim().replace(",", ".");
+        if (!/^[+-]?(?:\d+|\d*\.\d+)$/.test(normalized)) {
+          throw new Error(`Invalid number: ${value}`);
+        }
+
+        const sign = normalized.startsWith("-") ? -1n : 1n;
+        const unsigned = normalized.replace(/^[+-]/, "");
+        const parts = unsigned.split(".");
+
+        if (parts.length === 1) {
+          return normalizeFraction(sign * BigInt(parts[0]), 1n);
+        }
+
+        const whole = parts[0] || "0";
+        const decimals = parts[1];
+        const denominator = 10n ** BigInt(decimals.length);
+        const numerator = BigInt(whole + decimals);
+
+        return normalizeFraction(sign * numerator, denominator);
+      }
+
+      function parseRational(value) {
+        const text = value.trim();
+        if (!text) {
+          throw new Error("Enter both X and Z.");
+        }
+
+        const slashParts = text.split("/");
+        if (slashParts.length === 1) {
+          return parseDecimal(text);
+        }
+        if (slashParts.length !== 2) {
+          throw new Error(`Invalid fraction: ${value}`);
+        }
+
+        const numerator = parseDecimal(slashParts[0]);
+        const denominator = parseDecimal(slashParts[1]);
+        if (denominator.n === 0n) {
+          throw new Error("Division by zero is not allowed.");
+        }
+
+        return normalizeFraction(numerator.n * denominator.d, numerator.d * denominator.n);
+      }
+
+      function multiply(a, b) {
+        return normalizeFraction(a.n * b.n, a.d * b.d);
+      }
+
+      function divide(a, b) {
+        return normalizeFraction(a.n * b.d, a.d * b.n);
+      }
+
+      function finiteDecimalParts(denominator) {
+        let d = denominator;
+        let twos = 0;
+        let fives = 0;
+
+        while (d % 2n === 0n) {
+          d /= 2n;
+          twos++;
+        }
+
+        while (d % 5n === 0n) {
+          d /= 5n;
+          fives++;
+        }
+
+        if (d !== 1n) {
+          return null;
+        }
+
+        return { twos, fives, scale: Math.max(twos, fives) };
+      }
+
+      function powBigInt(base, exponent) {
+        let result = 1n;
+        for (let i = 0; i < exponent; i++) {
+          result *= BigInt(base);
+        }
+        return result;
+      }
+
+      function formatRational(value) {
+        const reduced = normalizeFraction(value.n, value.d);
+        if (reduced.d === 1n) {
+          return reduced.n.toString();
+        }
+
+        const finite = finiteDecimalParts(reduced.d);
+        if (!finite) {
+          return `${reduced.n}/${reduced.d}`;
+        }
+
+        const sign = reduced.n < 0n ? "-" : "";
+        const scaled =
+          absBigInt(reduced.n) *
+          powBigInt(2, finite.scale - finite.twos) *
+          powBigInt(5, finite.scale - finite.fives);
+
+        let digits = scaled.toString().padStart(finite.scale + 1, "0");
+        const whole = digits.slice(0, -finite.scale) || "0";
+        let decimals = digits.slice(-finite.scale).replace(/0+$/, "");
+
+        if (!decimals) {
+          return `${sign}${whole}`;
+        }
+
+        return `${sign}${whole}.${decimals}`;
+      }
+
+      function formatFactor(value) {
+        return value.toString();
+      }
+
+      function splitMultiplier(multiplier) {
+        const sign = multiplier < 0n ? -1n : 1n;
+        let remaining = absBigInt(multiplier);
+
+        if (remaining <= 1n) {
+          return [];
+        }
+
+        const special = {
+          "45": [5n, 9n],
+          "27": [3n, 9n],
+          "26": [2n, 13n]
+        };
+
+        let factors = special[remaining.toString()];
+
+        if (!factors) {
+          factors = [];
+          const preferred = [10n, 9n, 8n, 5n, 4n, 3n, 2n];
+
+          for (const factor of preferred) {
+            while (remaining % factor === 0n && remaining !== factor) {
+              factors.push(factor);
+              remaining /= factor;
+            }
+          }
+
+          if (remaining > 1n) {
+            factors.push(remaining);
+          }
+        }
+
+        if (factors.length < 2) {
+          return [];
+        }
+
+        if (sign < 0n) {
+          factors[0] = -factors[0];
+        }
+
+        return factors;
+      }
+
+      function buildCleanChain(x, z, ratioM, ratioD) {
+        const xLabel = formatRational(x);
+        const zLabel = formatRational(z);
+        const intermediate = multiply(x, { n: ratioM, d: 1n });
+
+        if (ratioD === 1n) {
+          return [`${xLabel} * ${formatFactor(ratioM)} = ${zLabel}`];
+        }
+
+        return [
+          `${xLabel} * ${formatFactor(ratioM)} = ${formatRational(intermediate)}`,
+          `${formatRational(intermediate)} / ${formatFactor(ratioD)} = ${zLabel}`
+        ];
+      }
+
+      function buildSplitChain(x, z, ratioM, ratioD) {
+        const factors = splitMultiplier(ratioM);
+        if (factors.length === 0) {
+          return [];
+        }
+
+        let current = x;
+        const lines = [];
+
+        for (const factor of factors) {
+          const next = multiply(current, { n: factor, d: 1n });
+          lines.push(`${formatRational(current)} * ${formatFactor(factor)} = ${formatRational(next)}`);
+          current = next;
+        }
+
+        if (ratioD !== 1n) {
+          const finalValue = divide(current, { n: ratioD, d: 1n });
+          lines.push(`${formatRational(current)} / ${formatFactor(ratioD)} = ${formatRational(finalValue)}`);
+        }
+
+        return lines;
+      }
+
+      function calculate(xRaw, zRaw) {
+        const x = parseRational(xRaw);
+        const z = parseRational(zRaw);
+
+        if (x.n === 0n && z.n !== 0n) {
+          throw new Error("Multiplication/division cannot transform zero into a nonzero target.");
+        }
+
+        if (x.n === 0n && z.n === 0n) {
+          return `For \`X = ${xRaw.trim()}\` and \`Z = ${zRaw.trim()}\`:\n\nCleanest integer operation chain:\n\n\`\`\`text\nNo operations needed.\n\`\`\``;
+        }
+
+        let rawM = z.n * x.d;
+        let rawD = z.d * x.n;
+        const g = gcd(rawM, rawD);
+        let m = rawM / g;
+        let d = rawD / g;
+
+        if (d < 0n) {
+          m = -m;
+          d = -d;
+        }
+
+        const cleanLines = buildCleanChain(x, z, m, d);
+        const splitLines = buildSplitChain(x, z, m, d);
+
+        const sections = [
+          `For \`X = ${formatRational(x)}\` and \`Z = ${formatRational(z)}\`:`,
+          "",
+          "Cleanest integer operation chain:",
+          "",
+          "```text",
+          ...cleanLines,
+          "```"
+        ];
+
+        if (splitLines.length > 0) {
+          sections.push(
+            "",
+            "Or split into smaller multiplications:",
+            "",
+            "```text",
+            ...splitLines,
+            "```"
+          );
+        }
+
+        return sections.join("\n");
+      }
+
+      function render() {
+        try {
+          currentOutput = calculate(xInput.value, zInput.value);
+          output.textContent = currentOutput;
+          error.textContent = "";
+          error.classList.remove("visible");
+          copyButton.disabled = false;
+          insertButton.disabled = false;
+        } catch (err) {
+          currentOutput = "";
+          output.textContent = "";
+          error.textContent = err.message;
+          error.classList.add("visible");
+          copyButton.disabled = true;
+          insertButton.disabled = true;
+        }
+      }
+
+      async function copyOutput() {
+        if (!currentOutput) {
+          return;
+        }
+
+        try {
+          await navigator.clipboard.writeText(currentOutput);
+          parent.postMessage({ pluginMessage: { type: "notify", message: "Copied" } }, "*");
+        } catch (err) {
+          const textarea = document.createElement("textarea");
+          textarea.value = currentOutput;
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand("copy");
+          textarea.remove();
+          parent.postMessage({ pluginMessage: { type: "notify", message: "Copied" } }, "*");
+        }
+      }
+
+      xInput.addEventListener("input", render);
+      zInput.addEventListener("input", render);
+
+      copyButton.addEventListener("click", copyOutput);
+
+      insertButton.addEventListener("click", () => {
+        if (!currentOutput) {
+          return;
+        }
+        parent.postMessage({ pluginMessage: { type: "insert-output", output: currentOutput } }, "*");
+      });
+
+      closeButton.addEventListener("click", () => {
+        parent.postMessage({ pluginMessage: { type: "close" } }, "*");
+      });
+
+      render();
+    </script>
+  </body>
+</html>
